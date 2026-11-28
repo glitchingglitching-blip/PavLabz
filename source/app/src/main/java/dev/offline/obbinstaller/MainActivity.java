@@ -189,13 +189,18 @@ public class MainActivity extends Activity {
                         show("Checking and staging " + name);
                         try (InputStream input = source.open()) {
                             if (input == null) throw new IOException("Cannot open " + name);
-                            out.writeLong(entry.size);
-                            Pavlov2483.copyExactly(input, out, entry.size);
-                            out.writeBoolean(input.read() == -1);
+                            byte[] block = new byte[1024 * 1024];
+                            int length;
+                            while ((length = input.read(block)) != -1) {
+                                if (length == 0) continue;
+                                out.writeInt(length);
+                                out.write(block, 0, length);
+                            }
+                            out.writeInt(0);
                             out.flush();
                         }
                     } else if (message.startsWith("ERROR:")) {
-                        throw new IOException(message);
+                        throw new IOException(message + " If the helper is outdated, restart the Quest and reconnect access.");
                     } else {
                         show(message);
                         if (message.startsWith("DONE:")) {

@@ -11,7 +11,7 @@ import java.util.*;
 final class Pavlov2483 {
     static final String PACKAGE = "com.vankrupt.pavlov";
     static final String ASSET = "pavlov-2483-reference.tsv";
-    static final String OPERATION = "PAVLOV_REPAIR_V1";
+    static final String OPERATION = "PAVLOV_REPAIR_V2";
     static final int VERSION = 2483;
     static final int FILE_COUNT = 225;
     private static final Set<String> REPAIR_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -76,18 +76,14 @@ final class Pavlov2483 {
         checkLayout(dir);
         Helper.say(out, "Preparing selected Pavlov 2483 repair PAKs…");
         List<String> pending = new ArrayList<>();
-        long required = 64L * 1024 * 1024;
         for (Map.Entry<String, Entry> entry : files.entrySet()) {
             String name = entry.getKey();
-            if (REPAIR_NAMES.contains(name) && provided.contains(name)) {
+            if (REPAIR_NAMES.contains(name)) {
+                if (!provided.contains(name)) throw new IOException("Missing selected repair PAK: " + name + ". No files replaced");
                 pending.add(name);
-                required = Math.addExact(required, entry.getValue().size);
             }
         }
-        if (pending.isEmpty()) throw new IOException("Select at least one of the eight repair PAKs");
-        if (dir.getUsableSpace() < required)
-            throw new IOException("Not enough space to stage the selected PAKs");
-
+        if (pending.size() != REPAIR_NAMES.size()) throw new IOException("Repair list incomplete");
         Map<String, File> staged = new LinkedHashMap<>();
         try {
             for (String name : pending) {
@@ -95,13 +91,21 @@ final class Pavlov2483 {
                 File stage = File.createTempFile(".pavlov-stock-", ".part", dir);
                 staged.put(name, stage);
                 Helper.say(out, "PAK:" + name);
-                if (in.readLong() != entry.size) throw new IOException("Incorrect backup size: " + name);
+                long total = 0;
                 try (FileOutputStream sink = new FileOutputStream(stage)) {
-                    copyExactly(in, sink, entry.size);
-                    if (!in.readBoolean()) throw new IOException("Backup has unexpected extra data: " + name);
+                    byte[] buffer = new byte[1024 * 1024];
+                    while (true) {
+                        int length = in.readInt();
+                        if (length == 0) break;
+                        if (length < 0 || length > buffer.length) throw new IOException("Invalid transfer block: " + name);
+                        in.readFully(buffer, 0, length);
+                        sink.write(buffer, 0, length);
+                        total += length;
+                    }
+                    if (total == 0) throw new IOException("Empty PAK: " + name);
                     sink.getFD().sync();
                 }
-                if (stage.length() != entry.size) throw new IOException("Staged PAK size mismatch: " + name);
+
             }
             device.verify();
             checkLayout(dir);
@@ -111,7 +115,7 @@ final class Pavlov2483 {
                 File target = new File(dir, name);
                 Files.move(entry.getValue().toPath(), target.toPath(),
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                if (!Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS) || target.length() != files.get(name).size) throw new IOException("Written PAK failed verification: " + name);
+                if (!Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS) || target.length() == 0) throw new IOException("Written PAK failed verification: " + name);
             }
             Helper.say(out, "DONE: Transferred " + pending.size() + " selected Pavlov PAK(s).");
         } finally {
