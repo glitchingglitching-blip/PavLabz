@@ -10,7 +10,7 @@ import java.util.Arrays;
 public final class Pavlov2483Test {
     public static void main(String[] args) throws Exception {
         final String first = "pakchunk0-Android_ASTC.pak";
-        final String second = "pakchunk1-Android_ASTC.pak";
+        final String second = "pakchunk100-Android_ASTC.pak";
         Pavlov2483 reference;
         try (InputStream manifest = Files.newInputStream(Path.of(args[0]))) {
             reference = new Pavlov2483(manifest);
@@ -24,6 +24,8 @@ public final class Pavlov2483Test {
         reference.files.clear();
         for (String name : new String[]{first, second})
             reference.files.put(name, new Pavlov2483.Entry(stock.length, digest));
+
+        reference.files.put("pakchunk1011-Android_ASTC.pak", new Pavlov2483.Entry(stock.length, digest));
 
         Path dir = Files.createTempDirectory("pavlov-2483-test");
         Path target = Files.write(dir.resolve(first), original);

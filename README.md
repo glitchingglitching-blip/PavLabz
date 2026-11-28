@@ -1,6 +1,6 @@
-# PavLabz Installer v0.26
+# PavLabz Installer v0.27
 
-[Download PavLabz Installer v0.26](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.26/PavLabz-Installer-v0.26.apk)
+[Download PavLabz Installer v0.27](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.27/PavLabz-Installer-v0.27.apk)
 
 ## Repair Pavlov Shack 2483
 
@@ -10,7 +10,7 @@ The Pavlov option now repairs the standalone PAK layout for Pavlov Shack **1.0.3
 2. Close Pavlov. Open PavLabz, choose **Reconnect access** to refresh the helper, and select **Pavlov**.
 3. Choose **Select backup ZIP or PAKs for Pavlov 2483** and choose your ZIP or the individual PAKs. A folder inside the ZIP is fine. The installer reads only the needed entries. Some file providers require a temporary copy of the ZIP, which the app removes when finished. The installer only reads and copies files that need repair.
 
-The installer checks the installed game build and all 225 expected PAKs. It lists missing backup files before replacing anything. It stages the needed files in the game folder, checks their sizes and SHA-256 hashes, and replaces each matching filename directly. Existing overflow files remain in place. The installer removes an empty `update` folder. If it contains files, use **View Pavlov OBB folder** to inspect it before retrying. Each replacement is atomic. If the headset powers off during the final replacements, reopen the installer and repeat the same selection to finish the set.
+The installer checks the installed game build and the eight PAKs in the repair set. Other expected PAKs, including pakchunk1011, do not require a backup selection. It lists missing backup files before replacing anything. It stages the needed files in the game folder, checks their sizes and SHA-256 hashes, and replaces each matching filename directly. Existing overflow files remain in place. The installer removes an empty `update` folder. If it contains files, use **View Pavlov OBB folder** to inspect it before retrying. Each replacement is atomic. If the headset powers off during the final replacements, reopen the installer and repeat the same selection to finish the set.
 
 The reference hashes came from a saved Quest 2483 install before the local changes. They were not independently confirmed against a fresh store download. If your headset has a different build or fingerprint, obtain the correct files through the original game source.
 

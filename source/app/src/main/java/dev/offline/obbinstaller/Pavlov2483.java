@@ -14,6 +14,11 @@ final class Pavlov2483 {
     static final String OPERATION = "PAVLOV_REPAIR_V1";
     static final int VERSION = 2483;
     static final int FILE_COUNT = 225;
+    private static final Set<String> REPAIR_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "pakchunk0-Android_ASTC.pak", "pakchunk100-Android_ASTC.pak",
+            "pakchunk1000-Android_ASTC.pak", "pakchunk1022-Android_ASTC.pak",
+            "pakchunk1024-Android_ASTC.pak", "pakchunk1100-Android_ASTC.pak",
+            "pakchunk1101-Android_ASTC.pak", "pakchunk1103-Android_ASTC.pak")));
     final String manifestHash;
     final Map<String, Entry> files = new LinkedHashMap<>();
 
@@ -69,21 +74,18 @@ final class Pavlov2483 {
         }
         device.verify();
         checkLayout(dir);
-        Helper.say(out, "Checking all " + FILE_COUNT + " Pavlov 2483 PAKs…");
+        Helper.say(out, "Checking the eight Pavlov 2483 repair PAKs…");
         List<String> pending = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         long required = 64L * 1024 * 1024;
-        int checkedCount = 0;
         for (Map.Entry<String, Entry> entry : files.entrySet()) {
             String name = entry.getKey();
+            if (!REPAIR_NAMES.contains(name)) continue;
             if (!matches(new File(dir, name), entry.getValue())) {
                 pending.add(name);
                 if (!provided.contains(name)) missing.add(name);
                 required = Math.addExact(required, entry.getValue().size);
             }
-            checkedCount++;
-            if (checkedCount % 25 == 0)
-                Helper.say(out, "Checked " + checkedCount + " of " + FILE_COUNT + " PAKs…");
         }
         if (!missing.isEmpty()) {
             String list = String.join(", ", missing.subList(0, Math.min(missing.size(), 8)));
@@ -91,7 +93,7 @@ final class Pavlov2483 {
                     + (missing.size() > 8 ? ", …" : "") + ". No files replaced");
         }
         if (pending.isEmpty()) {
-            Helper.say(out, "DONE: All " + FILE_COUNT + " PAKs already match the saved 2483 reference.");
+            Helper.say(out, "DONE: The eight repair PAKs already match the saved 2483 reference.");
             return;
         }
         if (dir.getUsableSpace() < required) {
@@ -124,8 +126,7 @@ final class Pavlov2483 {
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 if (!matches(target, files.get(name))) throw new IOException("Written PAK failed verification: " + name);
             }
-            Helper.say(out, "DONE: Repaired " + pending.size() + " PAK(s). All " + FILE_COUNT
-                    + " PAKs checked against the saved Quest reference.");
+            Helper.say(out, "DONE: Repaired " + pending.size() + " PAK(s). The eight repair PAKs match the saved Quest reference.");
         } finally {
             for (File stage : staged.values()) {
                 if (stage.exists() && !stage.delete()) System.err.println("Staging file remains: " + stage.getName());
