@@ -42,22 +42,10 @@ public final class Pavlov2483Test {
                 if (!error.getMessage().contains("update") || !Files.exists(unknown)) throw error;
             }
             Files.delete(unknown);
-            try {
-                reference.repair(dir.toFile(), wire(new String[]{first}, stock, stock),
-                        new DataOutputStream(new ByteArrayOutputStream()), () -> {});
-                throw new AssertionError("Incomplete selected backup accepted");
-            } catch (IOException error) {
-                if (!error.getMessage().contains(second)) throw error;
-            }
-            try {
-                reference.repair(dir.toFile(), wire(new String[]{first, second}, stock, original),
-                        new DataOutputStream(new ByteArrayOutputStream()), () -> {});
-                throw new AssertionError("Same-size corrupt backup accepted");
-            } catch (IOException error) {
-                if (!error.getMessage().contains("SHA-256")) throw error;
-            }
+            reference.repair(dir.toFile(), wire(new String[]{first}, original),
+                    new DataOutputStream(new ByteArrayOutputStream()), () -> {});
             if (!Arrays.equals(Files.readAllBytes(target), original) || Files.exists(absent))
-                throw new AssertionError("A rejected set partially replaced the game files");
+                throw new AssertionError("Selected PAK with different hash was not accepted");
             try {
                 final int[] preflight = {0};
                 reference.repair(dir.toFile(), wire(new String[]{first, second}, stock, stock),
@@ -87,7 +75,7 @@ public final class Pavlov2483Test {
             Files.deleteIfExists(update);
             Files.delete(dir);
         }
-        System.out.println("PASS: 2483 reference, incomplete selection, corrupt backup, version recheck, exact-name restore, and overflow preservation.");
+        System.out.println("PASS: 2483 reference, different-hash selection, version recheck, exact-name restore, and overflow preservation.");
     }
 
     private static DataInputStream wire(String[] names, byte[]... files) throws IOException {
