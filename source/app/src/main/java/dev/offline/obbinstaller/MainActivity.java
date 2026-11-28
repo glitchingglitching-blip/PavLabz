@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
+    private static final int SELECT_PAVLOV_BACKUPS = 2483;
     String pendingFolderGame,pendingFolderPath;
     String selectedGame=GameCatalog.PAVLOV;
     LinearLayout optionsPanel,installPanel,gameChoices,setupPanel; android.view.View accessIndicator; TextView accessLabel;
@@ -33,7 +34,9 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setTextSize(20);
         status.setText(GameCatalog.title(selectedGame)+"\nDestination: /sdcard/Android/obb/"+GameCatalog.target(selectedGame)+"\n\nClose "+GameCatalog.title(selectedGame)+" before installing. Pair once to enable access, then install the verified patch.\n\nAll downloads are checked against their expected hashes.");
-        status.append(selectedGame.equals(GameCatalog.AIRSOFT) ? "\n\nAirsoft 491: main OBB and 18 map files directly in this folder." : "\n\nMain and patch go directly in this folder.");
+        if (!isPavlovRepair()) status.append(selectedGame.equals(GameCatalog.AIRSOFT)
+                ? "\n\nAirsoft 491: main OBB and 18 map files directly in this folder."
+                : "\n\nMain and patch go directly in this folder.");
         status.append("\nFiles go directly into the selected game folder. Use View folder to inspect it.");
         install = new Button(this);
                 install.setText("Download and install game files");
@@ -73,7 +76,7 @@ public class MainActivity extends Activity {
         gameChoices=new LinearLayout(this);gameChoices.setOrientation(LinearLayout.VERTICAL);
         TextView choose=new TextView(this);choose.setText("Choose your game");gameChoices.addView(choose);
         for(String game:new String[]{GameCatalog.PAVLOV,GameCatalog.CONTRACTORS,GameCatalog.AIRSOFT}){
-         Button pick=new Button(this);pick.setText(GameCatalog.title(game));pick.setOnClickListener(v->{if(busy||!accessVerified)return;selectedGame=game;gameChosen=true;installPanel.setVisibility(android.view.View.VISIBLE);show(GameCatalog.title(game)+"\nDestination: /sdcard/Android/obb/"+GameCatalog.target(game)+"\nFiles go directly in this folder. Existing unrelated files stay in place. Close the game before installing.");});gameChoices.addView(pick);Button view=new Button(this);view.setText("View "+GameCatalog.title(game)+" OBB folder");view.setOnClickListener(v->FolderBrowser.open(this,game,""));folderChoices.addView(view);
+         Button pick=new Button(this);pick.setText(GameCatalog.title(game));pick.setOnClickListener(v->{if(busy||!accessVerified)return;selectedGame=game;gameChosen=true;refreshInstallMode();installPanel.setVisibility(android.view.View.VISIBLE);show(GameCatalog.title(game)+"\nDestination: /sdcard/Android/obb/"+GameCatalog.target(game)+"\nFiles go directly in this folder. Existing unrelated files stay in place. Close the game before installing.");});gameChoices.addView(pick);Button view=new Button(this);view.setText("View "+GameCatalog.title(game)+" OBB folder");view.setOnClickListener(v->FolderBrowser.open(this,game,""));folderChoices.addView(view);
         }
         optionsPanel.addView(gameChoices);optionsPanel.addView(installPanel);
         for(android.view.View view:new android.view.View[]{forceReplace,install,progress,progressText,success})installPanel.addView(view);
@@ -100,15 +103,142 @@ public class MainActivity extends Activity {
         };
         try{nsd.discoverServices("_adb-tls-pairing._tcp.",android.net.nsd.NsdManager.PROTOCOL_DNS_SD,discovery);}catch(Exception e){show("Discovery failed. Use Advanced for manual ports: "+e);}
         ScrollView scroll=new ScrollView(this);menuScroll=scroll;scroll.addView(layout);UiStyle.apply(this,layout,scroll);
+        refreshInstallMode();
         setAccess(false);show("Enter the six-digit wireless pairing code and tap Verify. If already paired, tap Reconnect access.");
         install.setOnClickListener(v -> {
             if (busy) return;
             if(!accessVerified||!gameChosen){show("Verify access and choose a game first.");return;}
-            forceReinstall=forceReplace.isChecked();forceReplace.setEnabled(false);busy = true; install.setEnabled(false);success.setVisibility(android.view.View.GONE);progress.setVisibility(android.view.View.VISIBLE);progress.setIndeterminate(true);progressText.setText("Checking installer access…");
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            new Thread(this::performInstall, "obb-install").start();
+            if (isPavlovRepair()) {
+                android.content.Intent picker = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .setType("*/*")
+                        .putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(picker, SELECT_PAVLOV_BACKUPS);
+                } catch (android.content.ActivityNotFoundException error) {
+                    show("This device has no file picker. Use the local Pavlov 2483 repair tool on a computer.");
+                }
+                return;
+            }
+            beginTransfer(this::performInstall);
         });
     }
+
+    private boolean isPavlovRepair() {
+        return GameCatalog.PAVLOV.equals(selectedGame);
+    }
+
+    private void refreshInstallMode() {
+        forceReplace.setVisibility(isPavlovRepair() ? android.view.View.GONE : android.view.View.VISIBLE);
+        install.setText(isPavlovRepair() ? "Select backup PAKs for Pavlov 2483" : "Download and install game files");
+    }
+
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != SELECT_PAVLOV_BACKUPS || result != RESULT_OK || data == null || busy) return;
+        java.util.List<android.net.Uri> chosen = new java.util.ArrayList<>();
+        android.content.ClipData items = data.getClipData();
+        if (items != null) {
+            for (int i = 0; i < items.getItemCount(); i++) chosen.add(items.getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            chosen.add(data.getData());
+        }
+        if (!chosen.isEmpty()) {
+            selectedGame = GameCatalog.PAVLOV;
+            gameChosen = true;
+            refreshInstallMode();
+            beginTransfer(() -> performPavlovRepair(chosen));
+        }
+    }
+
+    private void beginTransfer(Runnable operation) {
+        forceReinstall = forceReplace.isChecked();
+        forceReplace.setEnabled(false);
+        busy = true;
+        install.setEnabled(false);
+        success.setVisibility(android.view.View.GONE);
+        progress.setVisibility(android.view.View.VISIBLE);
+        progress.setIndeterminate(true);
+        progressText.setText("Checking installer access…");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(operation, "game-file-transfer").start();
+    }
+
+    private void performPavlovRepair(java.util.List<android.net.Uri> selected) {
+        try (InputStream bytes = getAssets().open(Pavlov2483.ASSET)) {
+            Pavlov2483 reference = new Pavlov2483(bytes);
+            java.util.Map<String, android.net.Uri> sources = new java.util.LinkedHashMap<>();
+            for (android.net.Uri uri : selected) {
+                if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Invalid backup document");
+                try (android.database.Cursor info = getContentResolver().query(uri,
+                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (info == null || !info.moveToFirst()) throw new IOException("Could not read backup filename");
+                    String name = info.getString(0);
+                    if (!reference.files.containsKey(name)) throw new IOException("Not a 2483 backup PAK: " + name);
+                    if (sources.put(name, uri) != null) throw new IOException("Selected two files named " + name);
+                }
+            }
+            try (java.net.Socket socket = helperSocket()) {
+                socket.setSoTimeout(30 * 60 * 1000);
+                DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+                DataInputStream in = new DataInputStream(socket.getInputStream());
+                out.writeUTF(Pavlov2483.OPERATION);
+                out.writeUTF(reference.manifestHash);
+                out.writeInt(sources.size());
+                for (String name : sources.keySet()) out.writeUTF(name);
+                out.flush();
+                while (true) {
+                    String message = in.readUTF();
+                    if (message.startsWith("PAK:")) {
+                        String name = message.substring(4);
+                        android.net.Uri uri = sources.get(name);
+                        Pavlov2483.Entry entry = reference.files.get(name);
+                        if (uri == null || entry == null) throw new IOException("Unexpected backup request");
+                        show("Checking and staging " + name);
+                        try (InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new IOException("Cannot open " + name);
+                            out.writeLong(entry.size);
+                            Pavlov2483.copyExactly(input, out, entry.size);
+                            out.writeBoolean(input.read() == -1);
+                            out.flush();
+                        }
+                    } else if (message.startsWith("ERROR:")) {
+                        throw new IOException(message);
+                    } else {
+                        show(message);
+                        if (message.startsWith("DONE:")) {
+                            runOnUiThread(() -> {
+                                progress.setIndeterminate(false);
+                                progress.setProgress(1000);
+                                progressText.setText("Pavlov 2483 files verified against the backup reference.");
+                                success.setVisibility(android.view.View.VISIBLE);
+                            });
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception error) {
+            show("Pavlov repair stopped. " + error.getMessage());
+            runOnUiThread(() -> {
+                progress.setVisibility(android.view.View.GONE);
+                progressText.setText("Repair stopped. See message above.");
+            });
+        } finally {
+            finishTransfer();
+        }
+    }
+
+    private void finishTransfer() {
+        runOnUiThread(() -> {
+            busy = false;
+            install.setEnabled(true);
+            forceReplace.setEnabled(true);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
     void verificationBusy(boolean checking){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(checking)accessEpoch++;checkingAccess=checking;verifyButton.setEnabled(!checking);startHelper.setEnabled(!checking);pairingCode.setEnabled(!checking);});}
     void setAccess(boolean ready){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;accessEpoch++;accessVerified=ready;
       android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);circle.setColor(ready?0xff35c978:UiStyle.RED);accessIndicator.setBackground(circle);accessIndicator.setContentDescription(ready?"Access verified":"Access not verified");
@@ -135,7 +265,7 @@ public class MainActivity extends Activity {
       java.net.Socket socket=new java.net.Socket();try{socket.connect(new java.net.InetSocketAddress("127.0.0.1",port),2000);socket.setSoTimeout(5000);LinkAuth.client(new DataInputStream(socket.getInputStream()),new DataOutputStream(socket.getOutputStream()),android.util.Base64.decode(secret,android.util.Base64.NO_WRAP));return socket;}catch(Exception e){socket.close();throw e;}
     }
     void retirePreviousHelper(){try(java.net.Socket socket=helperSocket()){DataOutputStream out=new DataOutputStream(socket.getOutputStream());out.writeUTF("REVOKE_V1");out.flush();if(new DataInputStream(socket.getInputStream()).readUTF().equals("STOPPING"))getSharedPreferences("helper",0).edit().clear().commit();}catch(Exception ignored){}}
-    boolean helperReady(){try(java.net.Socket socket=helperSocket()){socket.setSoTimeout(2000);DataOutputStream out=new DataOutputStream(socket.getOutputStream());try(InputStream asset=getAssets().open(GameCatalog.asset(selectedGame))){String hash=new Payload(asset).manifestHash;out.writeUTF("PING_V2");out.writeUTF(hash);out.flush();return new DataInputStream(socket.getInputStream()).readUTF().equals("READY_V22:"+hash);}}catch(Exception e){return false;}}
+    boolean helperReady(){try(java.net.Socket socket=helperSocket()){socket.setSoTimeout(2000);DataOutputStream out=new DataOutputStream(socket.getOutputStream());try(InputStream asset=getAssets().open(GameCatalog.asset(selectedGame))){String hash=GameCatalog.manifestHash(selectedGame,asset);out.writeUTF("PING_V2");out.writeUTF(hash);out.flush();return new DataInputStream(socket.getInputStream()).readUTF().equals(Payload.HELPER_READY_PREFIX+hash);}}catch(Exception e){return false;}}
     boolean isLocalAddress(java.net.InetAddress address){try{return java.net.NetworkInterface.getByInetAddress(address)!=null;}catch(Exception e){return false;}}
     @Override protected void onDestroy(){if(nsd!=null && discovery!=null)try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}super.onDestroy();}
     static int validPort(String value) { int p=Integer.parseInt(value);if(p<1 || p>65535)throw new IllegalArgumentException("Port must be 1–65535");return p; }
@@ -185,34 +315,96 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception e) { if(!helperReady())setAccess(false);runOnUiThread(()->{progress.setVisibility(android.view.View.GONE);progressText.setText("Installation stopped.");}); show("Install unavailable: " + e + "\n\nIf this is a download error, your pairing remains valid. Check internet access and retry. Use Reconnect access only for a helper connection error."); }
-        finally { runOnUiThread(() -> {
-            busy = false; install.setEnabled(true);forceReplace.setEnabled(true);
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }); }
+        finally { finishTransfer(); }
     }
-    void streamParts(Payload.Entry entry,DataOutputStream out,DataInputStream helper)throws Exception{
-        out.writeLong(entry.size);out.flush();String ready=helper.readUTF();if(!ready.startsWith("Installing downloaded file:"))throw new IOException(ready);
-        MessageDigest whole=MessageDigest.getInstance("SHA-256");java.util.zip.CRC32 fullCrc=new java.util.zip.CRC32();long total=0,lastUpdate=0;
-        runOnUiThread(()->{progress.setIndeterminate(false);progress.setProgress(0);});
-        for(int index=0;index<entry.parts.size();index++){
-            Payload.Part part=entry.parts.get(index);show("Downloading "+entry.name+" — part "+(index+1)+" of "+entry.parts.size());
-            HttpURLConnection connection=openReleaseAsset(part.url);
-            try{
-                if(connection.getResponseCode()!=200 || (connection.getContentLengthLong()>=0 && connection.getContentLengthLong()!=part.size) || (connection.getContentType()!=null && connection.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/html")))throw new IOException("GitHub did not return the expected release asset: "+part.name);
-                MessageDigest chunkHash=MessageDigest.getInstance("SHA-256");java.util.zip.CRC32 chunkCrc=new java.util.zip.CRC32();long received=0;
-                try(InputStream input=new BufferedInputStream(connection.getInputStream())){byte[] buffer=new byte[1048576];while(received<part.size){int n=input.read(buffer,0,(int)Math.min(buffer.length,part.size-received));if(n<0)throw new IOException("Incomplete GitHub part: "+part.name);out.write(buffer,0,n);whole.update(buffer,0,n);fullCrc.update(buffer,0,n);chunkHash.update(buffer,0,n);chunkCrc.update(buffer,0,n);received+=n;total+=n;long now=android.os.SystemClock.elapsedRealtime();if(now-lastUpdate>=250 || total==entry.size){lastUpdate=now;final long done=total;runOnUiThread(()->{progress.setProgress((int)(done*1000/entry.size));progressText.setText(entry.name+"\n"+(done*100/entry.size)+"% — "+(done/1048576)+" / "+(entry.size/1048576)+" MiB");});}}if(input.read()!=-1)throw new IOException("GitHub part larger than expected");}
-                if(!Payload.hex(chunkHash.digest()).equals(part.sha256) || !String.format(java.util.Locale.ROOT,"%08x",chunkCrc.getValue()).equals(part.crc32))throw new IOException("Part integrity failed: "+part.name+". Existing OBB preserved.");
-            }finally{connection.disconnect();}
+    void streamParts(Payload.Entry entry, DataOutputStream out, DataInputStream helper) throws Exception {
+        out.writeLong(entry.size);
+        out.flush();
+        String ready = helper.readUTF();
+        if (!ready.startsWith("Installing downloaded file:")) throw new IOException(ready);
+
+        MessageDigest whole = MessageDigest.getInstance("SHA-256");
+        java.util.zip.CRC32 fullCrc = new java.util.zip.CRC32();
+        long[] total = {0};
+        long[] lastUpdate = {0};
+        runOnUiThread(() -> { progress.setIndeterminate(false); progress.setProgress(0); });
+
+        for (int index = 0; index < entry.parts.size(); index++) {
+            Payload.Part part = entry.parts.get(index);
+            show("Downloading " + entry.name + " — part " + (index + 1) + " of " + entry.parts.size());
+            MessageDigest chunkHash = MessageDigest.getInstance("SHA-256");
+            java.util.zip.CRC32 chunkCrc = new java.util.zip.CRC32();
+            ReleaseDownload.transfer(part.name, part.size,
+                offset -> openReleaseAsset(part.url, offset),
+                (buffer, count) -> {
+                    out.write(buffer, 0, count);
+                    whole.update(buffer, 0, count);
+                    fullCrc.update(buffer, 0, count);
+                    chunkHash.update(buffer, 0, count);
+                    chunkCrc.update(buffer, 0, count);
+                    total[0] += count;
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastUpdate[0] >= 250 || total[0] == entry.size) {
+                        lastUpdate[0] = now;
+                        long done = total[0];
+                        runOnUiThread(() -> {
+                            progress.setProgress((int) (done * 1000 / entry.size));
+                            progressText.setText(entry.name + "\n" + (done * 100 / entry.size) + "% — "
+                                    + (done / 1048576) + " / " + (entry.size / 1048576) + " MiB");
+                        });
+                    }
+                });
+            if (!Payload.hex(chunkHash.digest()).equals(part.sha256)
+                    || !String.format(java.util.Locale.ROOT, "%08x", chunkCrc.getValue()).equals(part.crc32)) {
+                throw new IOException("Part integrity failed: " + part.name + ". Existing OBB preserved.");
+            }
         }
-        String digest=Payload.hex(whole.digest());if(total!=entry.size || !digest.equals(entry.sha256) || !String.format(java.util.Locale.ROOT,"%08x",fullCrc.getValue()).equals(entry.crc32))throw new IOException("Reassembled OBB integrity failed. Existing OBB preserved.");out.writeUTF(digest);out.flush();runOnUiThread(()->{progress.setIndeterminate(true);progressText.setText("Download complete. Verifying reconstructed OBB…");});
-    }
-    HttpURLConnection openReleaseAsset(String address)throws Exception{
-        java.net.URL url=new java.net.URL(address);
-        for(int redirects=0;redirects<6;redirects++){
-            String host=url.getHost();if(!url.getProtocol().equals("https") || !(host.equals("github.com") || host.equals("release-assets.githubusercontent.com") || host.equals("objects.githubusercontent.com")))throw new IOException("Untrusted GitHub download redirect");
-            HttpURLConnection connection=(HttpURLConnection)url.openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(30000);connection.setReadTimeout(120000);connection.setRequestProperty("User-Agent","PavLabz-OBB-Installer/0.9");int status=connection.getResponseCode();
-            if(status==301 || status==302 || status==303 || status==307 || status==308){String location=connection.getHeaderField("Location");connection.disconnect();if(location==null)throw new IOException("Missing GitHub redirect");url=new java.net.URL(url,location);continue;}return connection;
-        }throw new IOException("Too many GitHub redirects");
+
+        String digest = Payload.hex(whole.digest());
+        if (total[0] != entry.size || !digest.equals(entry.sha256)
+                || !String.format(java.util.Locale.ROOT, "%08x", fullCrc.getValue()).equals(entry.crc32)) {
+            throw new IOException("Reassembled OBB integrity failed. Existing OBB preserved.");
+        }
+        out.writeUTF(digest);
+        out.flush();
+        runOnUiThread(() -> {
+            progress.setIndeterminate(true);
+            progressText.setText("Download complete. Verifying reconstructed OBB…");
+        });
     }
 
+    HttpURLConnection openReleaseAsset(String address, long offset) throws IOException {
+        URL url = new URL(address);
+        for (int redirects = 0; redirects < 6; redirects++) {
+            String host = url.getHost();
+            if (!url.getProtocol().equals("https") || !(host.equals("github.com")
+                    || host.equals("release-assets.githubusercontent.com")
+                    || host.equals("objects.githubusercontent.com"))) {
+                throw new IOException("Untrusted GitHub download redirect");
+            }
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(30000);
+            connection.setReadTimeout(120000);
+            connection.setRequestProperty("User-Agent", "PavLabz-OBB-Installer/0.9");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=" + offset + "-");
+            int status;
+            try {
+                status = connection.getResponseCode();
+            } catch (IOException failure) {
+                connection.disconnect();
+                throw failure;
+            }
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                String location = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (location == null) throw new IOException("Missing GitHub redirect");
+                url = new URL(url, location);
+                continue;
+            }
+            return connection;
+        }
+        throw new IOException("Too many GitHub redirects");
+    }
 }

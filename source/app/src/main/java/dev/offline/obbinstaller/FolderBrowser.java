@@ -14,7 +14,7 @@ final class FolderBrowser {
  static void request(MainActivity a,String game,String path,String action){
   if(a.busy||!a.accessVerified){a.show("Verify access first and finish any current transfer.");return;}a.busy=true;
   new Thread(()->{try(java.net.Socket socket=a.helperSocket()){
-   socket.setSoTimeout(15000);DataOutputStream out=new DataOutputStream(socket.getOutputStream());DataInputStream in=new DataInputStream(socket.getInputStream());String hash;try(InputStream asset=a.getAssets().open(GameCatalog.asset(game))){hash=new Payload(asset).manifestHash;}
+   socket.setSoTimeout(15000);DataOutputStream out=new DataOutputStream(socket.getOutputStream());DataInputStream in=new DataInputStream(socket.getInputStream());String hash;try(InputStream asset=a.getAssets().open(GameCatalog.asset(game))){hash=GameCatalog.manifestHash(game,asset);}
    out.writeUTF("FOLDER_V1");out.writeUTF(hash);out.writeUTF(action);out.writeUTF(path);out.flush();String reply=in.readUTF();
    if(!action.equals("LIST")){if(!reply.equals("OK"))throw new IOException(reply);a.runOnUiThread(()->{a.busy=false;open(a,game,parent(path));});return;}
    if(!reply.equals("LIST"))throw new IOException(reply);int count=in.readInt();if(count<0||count>4096)throw new IOException("Invalid listing");String[] names=new String[count],labels=new String[count];boolean[] dirs=new boolean[count];

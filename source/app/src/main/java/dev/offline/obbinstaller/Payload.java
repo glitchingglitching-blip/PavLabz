@@ -1,6 +1,7 @@
 package dev.offline.obbinstaller;
 import org.json.*;import java.io.*;import java.security.MessageDigest;import java.util.*;
 final class Payload {
+ static final String HELPER_READY_PREFIX="READY_V24:";
  static final String SOCKET="dev.offline.obbinstaller.helper.v1";
  final String packageName,manifestHash;final List<Entry> files=new ArrayList<>();
  static final class Entry{String name,sha256,crc32,referenceSha256;long size;final List<Part> parts=new ArrayList<>();}

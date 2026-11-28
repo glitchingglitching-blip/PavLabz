@@ -1,30 +1,31 @@
-# PavLabz Installer v0.23
+# PavLabz Installer v0.24
 
-[Download the installer APK](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.23/PavLabz-Installer-v0.23.apk).
+[Download PavLabz Installer v0.24](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.24/PavLabz-Installer-v0.24.apk)
 
-This version adds Airsoft Allstars as a third game choice. The APK uses the same signing certificate as the previous installer, so it can update an existing installation.
+## Repair Pavlov Shack 2483
 
-## Set up and install
+The Pavlov option now repairs the standalone PAK layout for Pavlov Shack **1.0.32 (build 2483)**. It uses your own saved 2483 backup PAKs as individual files. The release contains the installer and its source. Game PAKs are supplied by the user.
 
-1. Close the game, open the installer, and use **Reconnect access** after updating so the helper refreshes. If this is your first time, open wireless debugging settings, pair using the six-digit code, and select **Verify**.
-2. Once verified, choose **Pavlov**, **Contractors**, or **Airsoft Allstars**. Use the corresponding **View OBB folder** button to inspect that game's folder.
-3. Select **Download and install game files**. Keep the headset powered on and connected until verification finishes.
+1. Copy your backed-up PAKs to a folder you can open in the Quest file picker, such as Downloads. Keep the original filenames.
+2. Close Pavlov. Open PavLabz, choose **Reconnect access** to refresh the helper, and select **Pavlov**.
+3. Choose **Select backup PAKs for Pavlov 2483** and select each needed PAK. You may select the entire backup at once. The installer only reads and copies files that need repair.
 
-Airsoft requires installed game version **491**, including its existing main OBB. Missing map bundles will be installed. Before replacing anything, the installer checks that each existing target file matches either the supported 491 reference or the already-installed modified file. If a file differs, it stops and identifies the file; restore the supported game files before retrying. This reference came from a connected Quest and has not been independently verified as a clean store download.
+The installer checks the installed game build and all 225 expected PAKs. It lists missing backup files before replacing anything. It stages the needed files in the game folder, checks their sizes and SHA-256 hashes, and replaces each matching filename directly. Existing overflow files remain in place. Each replacement is atomic. If the headset powers off during the final replacements, reopen the installer and repeat the same selection to finish the set.
 
-Airsoft maps are installed first and the main OBB last, directly in `Android/obb/com.NekomataGamesLLC.AirsoftAllstars/`. Each file is staged in the same folder, checked by size, SHA-256 and CRC32, and replaced only after verification. An empty `update` folder is removed; a nonempty subfolder stops installation for inspection. Other files are left in place. If interrupted, retry with Airsoft closed; files already verified may be skipped.
+The reference hashes came from a saved Quest 2483 install before the local changes. They were not independently confirmed against a fresh store download. If your headset has a different build or fingerprint, obtain the correct files through the original game source.
 
-The Pavlov choice still installs the older **2449 main and patch OBBs**; it does not install the newer 2479 PAK release. Contractors uses version 181. Existing overflow files remain protected.
+## Other games
 
-## Downloads and compatibility
+The Contractors 181 and Airsoft 491 options retain their existing download sources. Interrupted GitHub reads can now resume within the same install if GitHub confirms the requested byte range. The installer checks both the parts and the assembled file.
 
-- [Airsoft 491 installer data](https://github.com/glitchingglitching-blip/PavLabz/releases/tag/airsoft-v491)
-- [Pavlov 2449 OBB data](https://github.com/glitchingglitching-blip/PavLabz/releases/tag/obb-v2449)
-- [Pavlov 2479 PAK test build](https://github.com/glitchingglitching-blip/PavLabz/releases/tag/pavlov-paks-v2479)
-- [Contractors 181 OBB data](https://github.com/glitchingglitching-blip/PavLabz/releases/tag/contractors-obb-v181-20261025)
+## Verification
 
-The Airsoft OBB and map files passed file integrity and asset checks, but the mods and the installer transfer have not been verified in an in-game headset session. APK build and lint, local transfer/folder regression tests, and an emulator interface and same-folder atomic file replacement check passed. Pairing and an end-to-end Quest transfer still need testing.
+The APK build, lint, repair and download regression tests, and upgrade signing certificate check passed. The Quest accepted the 2483 version check and exposes a file picker. A complete repair through the released APK and an in-game launch remain untested on a physical headset.
 
 ## Build
 
-Build from `source` with JDK 17, Android SDK 35 and Gradle 8.9: `./gradlew assembleDebug lintDebug`. The source and tests are attached to the installer release. Private signing keys are not included.
+From `source`, use JDK 17 and Android SDK 35:
+
+```sh
+./gradlew assembleDebug lintDebug
+```

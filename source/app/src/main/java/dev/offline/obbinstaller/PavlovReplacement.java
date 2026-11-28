@@ -2,6 +2,16 @@ package dev.offline.obbinstaller;
 import java.io.*;import java.nio.file.*;import java.security.*;import java.util.*;import java.util.zip.*;
 final class PavlovReplacement{
  static final String PACKAGE="com.vankrupt.pavlov";
+ static void rejectStandalonePaks(File dir)throws IOException{
+  File[] files=dir.listFiles();if(files==null)throw new IOException("Cannot inspect Pavlov OBB folder");
+  for(File file:files){
+   String name=file.getName().toLowerCase(Locale.ROOT);
+   if(name.startsWith("pakchunk")&&name.endsWith(".pak")){
+    throw new IOException("Standalone Pavlov PAK files found ("+file.getName()
+        +"). This installer only supports the 2449 main and patch OBB layout");
+   }
+  }
+ }
  static void checkNames(File dir,String[] expected,boolean complete)throws IOException{
   File[] files=dir.listFiles();if(files==null)throw new IOException("Cannot inspect Pavlov OBB folder");
   for(File f:files)if(f.isDirectory())throw new IOException("Subfolder found: "+f.getName()+". Use View folder to inspect it before installing.");

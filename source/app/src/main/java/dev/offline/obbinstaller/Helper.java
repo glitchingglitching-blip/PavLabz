@@ -18,7 +18,11 @@ public final class Helper {
         try (ZipFile zip = new ZipFile(apk);
              java.net.ServerSocket server = new java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1"))) {
             java.util.Map<String,Payload> payloads=GameCatalog.payloads(zip);
-            System.out.println("PORT="+server.getLocalPort());System.out.println("READY uid=" + allowedUid + " games=" + payloads.size());
+            Pavlov2483 pavlov;
+            try (InputStream reference = zip.getInputStream(zip.getEntry("assets/" + Pavlov2483.ASSET))) {
+                pavlov = new Pavlov2483(reference);
+            }
+            System.out.println("PORT="+server.getLocalPort());System.out.println("READY uid=" + allowedUid + " games=" + (payloads.size() + 1));
             while (true) {
                 try (java.net.Socket client = server.accept()) {
                     client.setSoTimeout(5000);
@@ -27,8 +31,27 @@ public final class Helper {
                     try {
                         DataInputStream request = new DataInputStream(client.getInputStream());
                         LinkAuth.server(request,out,secret);client.setSoTimeout(30*60*1000);String operation=request.readUTF();if(operation.equals("REVOKE_V1")){out.writeUTF("STOPPING");out.flush();return;}
-                        if(operation.equals("PING_V2")){String hash=request.readUTF();if(!payloads.containsKey(hash))throw new IOException("Unknown game payload; reconnect access");out.writeUTF("READY_V22:"+hash);out.flush();continue;}
-                        if(operation.equals("FOLDER_V1")){Payload browse=payloads.get(request.readUTF());if(browse==null)throw new IOException("Unknown game");FolderAccess.handle(FolderAccess.gameRoot(allowedUid,browse.packageName),request,out);continue;}
+                        if (operation.equals("PING_V2")) {
+                            String hash = request.readUTF();
+                            if (!payloads.containsKey(hash) && !pavlov.manifestHash.equals(hash))
+                                throw new IOException("Unknown game reference. Reconnect access");
+                            say(out, Payload.HELPER_READY_PREFIX + hash);
+                            continue;
+                        }
+                        if (operation.equals("FOLDER_V1")) {
+                            String hash = request.readUTF();
+                            Payload browse = payloads.get(hash);
+                            if (browse == null && !pavlov.manifestHash.equals(hash)) throw new IOException("Unknown game");
+                            String target = browse == null ? Pavlov2483.PACKAGE : browse.packageName;
+                            FolderAccess.handle(FolderAccess.gameRoot(allowedUid, target), request, out);
+                            continue;
+                        }
+                        if (operation.equals(Pavlov2483.OPERATION)) {
+                            if (!pavlov.manifestHash.equals(request.readUTF()))
+                                throw new IOException("Pavlov repair reference differs. Reconnect access");
+                            pavlov.repair(FolderAccess.gameRoot(allowedUid, Pavlov2483.PACKAGE), request, out, profile);
+                            continue;
+                        }
                         if (!operation.equals("INSTALL_V1") && !operation.equals("INSTALL_FORCE_V1"))
                             throw new IOException("Unknown request");
                         Payload payload=payloads.get(request.readUTF());
@@ -41,6 +64,8 @@ public final class Helper {
                         String[] expectedNames=new String[payload.files.size()];
                         for(int i=0;i<expectedNames.length;i++)expectedNames[i]=payload.files.get(i).name;
                         if(payload.packageName.equals(Airsoft491.PACKAGE)){Airsoft491.install(dir,payload,out,request,profile,operation.equals("INSTALL_FORCE_V1"));continue;}
+                        if (payload.packageName.equals(PavlovReplacement.PACKAGE))
+                            PavlovReplacement.rejectStandalonePaks(dir);
                         int removed=FolderAccess.removeEmptyFolders(dir);if(removed>0)say(out,"Removed "+removed+" empty folder(s). Files and overflow contents unchanged.");
                         say(out,"Checking all required OBB filenames in "+dir.getAbsolutePath());
                         ObbPlacement.checkNames(dir,payload.packageName,expectedNames,false);
