@@ -23,12 +23,15 @@ public final class PavlovBackupZipTest {
             }
             reject(archive, 3, "a/" + PAK, "b/" + PAK);
             reject(archive, 3, "../" + PAK);
-            reject(archive, 4, PAK);
+            write(archive, 4, PAK);
+            try (ZipFile zip = new ZipFile(archive.toFile())) {
+                if (PavlovBackupZip.index(zip, EXPECTED).size() != 1) throw new AssertionError("Different size rejected");
+            }
             reject(archive, 3, "unrelated.pak");
         } finally {
             Files.delete(archive);
         }
-        System.out.println("PASS: ZIP PAK selection, nesting, duplicate rejection, path checks, size checks.");
+        System.out.println("PASS: ZIP PAK selection, nesting, duplicate rejection, path checks, different sizes.");
     }
 
     private static void write(Path path, int size, String... names) throws IOException {
