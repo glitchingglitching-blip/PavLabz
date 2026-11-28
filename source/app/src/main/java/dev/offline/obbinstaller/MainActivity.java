@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
 
     private void refreshInstallMode() {
         forceReplace.setVisibility(isPavlovRepair() ? android.view.View.GONE : android.view.View.VISIBLE);
-        install.setText(isPavlovRepair() ? "Select backup PAKs for Pavlov 2483" : "Download and install game files");
+        install.setText(isPavlovRepair() ? "Select backup ZIP or PAKs for Pavlov 2483" : "Download and install game files");
     }
 
     @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
@@ -166,37 +166,28 @@ public class MainActivity extends Activity {
     }
 
     private void performPavlovRepair(java.util.List<android.net.Uri> selected) {
-        try (InputStream bytes = getAssets().open(Pavlov2483.ASSET)) {
+        try (InputStream bytes = getAssets().open(Pavlov2483.ASSET);
+             PavlovBackupSelection backups = new PavlovBackupSelection()) {
             Pavlov2483 reference = new Pavlov2483(bytes);
-            java.util.Map<String, android.net.Uri> sources = new java.util.LinkedHashMap<>();
-            for (android.net.Uri uri : selected) {
-                if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Invalid backup document");
-                try (android.database.Cursor info = getContentResolver().query(uri,
-                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                    if (info == null || !info.moveToFirst()) throw new IOException("Could not read backup filename");
-                    String name = info.getString(0);
-                    if (!reference.files.containsKey(name)) throw new IOException("Not a 2483 backup PAK: " + name);
-                    if (sources.put(name, uri) != null) throw new IOException("Selected two files named " + name);
-                }
-            }
+            for (android.net.Uri uri : selected) backups.add(getContentResolver(), uri, reference, getCacheDir());
             try (java.net.Socket socket = helperSocket()) {
                 socket.setSoTimeout(30 * 60 * 1000);
                 DataOutputStream out = new DataOutputStream(socket.getOutputStream());
                 DataInputStream in = new DataInputStream(socket.getInputStream());
                 out.writeUTF(Pavlov2483.OPERATION);
                 out.writeUTF(reference.manifestHash);
-                out.writeInt(sources.size());
-                for (String name : sources.keySet()) out.writeUTF(name);
+                out.writeInt(backups.sources.size());
+                for (String name : backups.sources.keySet()) out.writeUTF(name);
                 out.flush();
                 while (true) {
                     String message = in.readUTF();
                     if (message.startsWith("PAK:")) {
                         String name = message.substring(4);
-                        android.net.Uri uri = sources.get(name);
+                        PavlovBackupSelection.Source source = backups.sources.get(name);
                         Pavlov2483.Entry entry = reference.files.get(name);
-                        if (uri == null || entry == null) throw new IOException("Unexpected backup request");
+                        if (source == null || entry == null) throw new IOException("Unexpected backup request");
                         show("Checking and staging " + name);
-                        try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        try (InputStream input = source.open()) {
                             if (input == null) throw new IOException("Cannot open " + name);
                             out.writeLong(entry.size);
                             Pavlov2483.copyExactly(input, out, entry.size);

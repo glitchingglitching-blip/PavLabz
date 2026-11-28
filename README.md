@@ -1,14 +1,14 @@
-# PavLabz Installer v0.24
+# PavLabz Installer v0.25
 
-[Download PavLabz Installer v0.24](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.24/PavLabz-Installer-v0.24.apk)
+[Download PavLabz Installer v0.25](https://github.com/glitchingglitching-blip/PavLabz/releases/download/installer-v0.25/PavLabz-Installer-v0.25.apk)
 
 ## Repair Pavlov Shack 2483
 
-The Pavlov option now repairs the standalone PAK layout for Pavlov Shack **1.0.32 (build 2483)**. It uses your own saved 2483 backup PAKs as individual files. The release contains the installer and its source. Game PAKs are supplied by the user.
+The Pavlov option now repairs the standalone PAK layout for Pavlov Shack **1.0.32 (build 2483)**. It uses your own saved 2483 backup PAKs as individual files or in a ZIP saved on the headset. The release contains the installer and its source. Game PAKs are supplied by the user.
 
-1. Copy your backed-up PAKs to a folder you can open in the Quest file picker, such as Downloads. Keep the original filenames.
+1. Copy your backup ZIP or loose PAKs to a folder you can open in the Quest file picker, such as Downloads. Keep the original filenames.
 2. Close Pavlov. Open PavLabz, choose **Reconnect access** to refresh the helper, and select **Pavlov**.
-3. Choose **Select backup PAKs for Pavlov 2483** and select each needed PAK. You may select the entire backup at once. The installer only reads and copies files that need repair.
+3. Choose **Select backup ZIP or PAKs for Pavlov 2483** and choose your ZIP or the individual PAKs. A folder inside the ZIP is fine. The installer reads only the needed entries. Some file providers require a temporary copy of the ZIP, which the app removes when finished. The installer only reads and copies files that need repair.
 
 The installer checks the installed game build and all 225 expected PAKs. It lists missing backup files before replacing anything. It stages the needed files in the game folder, checks their sizes and SHA-256 hashes, and replaces each matching filename directly. Existing overflow files remain in place. Each replacement is atomic. If the headset powers off during the final replacements, reopen the installer and repeat the same selection to finish the set.
 
