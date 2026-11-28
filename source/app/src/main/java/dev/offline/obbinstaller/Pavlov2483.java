@@ -74,32 +74,19 @@ final class Pavlov2483 {
         }
         device.verify();
         checkLayout(dir);
-        Helper.say(out, "Checking the eight Pavlov 2483 repair PAKs…");
+        Helper.say(out, "Preparing selected Pavlov 2483 repair PAKs…");
         List<String> pending = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
         long required = 64L * 1024 * 1024;
         for (Map.Entry<String, Entry> entry : files.entrySet()) {
             String name = entry.getKey();
-            if (!REPAIR_NAMES.contains(name)) continue;
-            if (!matches(new File(dir, name), entry.getValue())) {
+            if (REPAIR_NAMES.contains(name) && provided.contains(name)) {
                 pending.add(name);
-                if (!provided.contains(name)) missing.add(name);
                 required = Math.addExact(required, entry.getValue().size);
             }
         }
-        if (!missing.isEmpty()) {
-            String list = String.join(", ", missing.subList(0, Math.min(missing.size(), 8)));
-            throw new IOException("Select " + missing.size() + " more backup PAK(s): " + list
-                    + (missing.size() > 8 ? ", …" : "") + ". No files replaced");
-        }
-        if (pending.isEmpty()) {
-            Helper.say(out, "DONE: The eight repair PAKs already match the saved 2483 reference.");
-            return;
-        }
-        if (dir.getUsableSpace() < required) {
-            throw new IOException("Repair needs " + ((required + 1048575) / 1048576)
-                    + " MiB free to verify all replacements before writing them");
-        }
+        if (pending.isEmpty()) throw new IOException("Select at least one of the eight repair PAKs");
+        if (dir.getUsableSpace() < required)
+            throw new IOException("Not enough space to stage the selected PAKs");
 
         Map<String, File> staged = new LinkedHashMap<>();
         try {
@@ -114,19 +101,19 @@ final class Pavlov2483 {
                     if (!in.readBoolean()) throw new IOException("Backup has unexpected extra data: " + name);
                     sink.getFD().sync();
                 }
-                if (!matches(stage, entry)) throw new IOException("Backup SHA-256 differs from the saved reference: " + name);
+                if (stage.length() != entry.size) throw new IOException("Staged PAK size mismatch: " + name);
             }
             device.verify();
             checkLayout(dir);
-            Helper.say(out, "All selected replacements verified. Writing exact filenames…");
+            Helper.say(out, "Selected PAKs staged. Writing exact filenames…");
             for (Map.Entry<String, File> entry : staged.entrySet()) {
                 String name = entry.getKey();
                 File target = new File(dir, name);
                 Files.move(entry.getValue().toPath(), target.toPath(),
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                if (!matches(target, files.get(name))) throw new IOException("Written PAK failed verification: " + name);
+                if (!Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS) || target.length() != files.get(name).size) throw new IOException("Written PAK failed verification: " + name);
             }
-            Helper.say(out, "DONE: Repaired " + pending.size() + " PAK(s). The eight repair PAKs match the saved Quest reference.");
+            Helper.say(out, "DONE: Transferred " + pending.size() + " selected Pavlov PAK(s).");
         } finally {
             for (File stage : staged.values()) {
                 if (stage.exists() && !stage.delete()) System.err.println("Staging file remains: " + stage.getName());
@@ -169,11 +156,6 @@ final class Pavlov2483 {
                 throw new IOException("Legacy Pavlov OBB found: " + name + ". Restore the 2483 folder before repairing");
         }
         if (emptyUpdate != null) Files.deleteIfExists(emptyUpdate.toPath());
-    }
-
-    static boolean matches(File path, Entry entry) throws Exception {
-        return Files.isRegularFile(path.toPath(), LinkOption.NOFOLLOW_LINKS) && path.length() == entry.size
-                && Payload.hash(path).equals(entry.sha256);
     }
 
     private static void requireCompatibleDevice(int profile) throws Exception {

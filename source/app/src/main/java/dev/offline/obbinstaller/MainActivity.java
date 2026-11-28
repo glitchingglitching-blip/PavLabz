@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
                             runOnUiThread(() -> {
                                 progress.setIndeterminate(false);
                                 progress.setProgress(1000);
-                                progressText.setText("Pavlov 2483 files verified against the backup reference.");
+                                progressText.setText("Selected Pavlov 2483 files transferred.");
                                 success.setVisibility(android.view.View.VISIBLE);
                             });
                             break;
