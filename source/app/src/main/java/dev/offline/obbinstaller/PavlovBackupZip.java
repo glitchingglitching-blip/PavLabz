@@ -25,8 +25,6 @@ final class PavlovBackupZip {
             String name = path.substring(path.lastIndexOf('/') + 1);
             Pavlov2483.Entry reference = expected.get(name);
             if (reference == null) continue;
-            if (entry.getSize() != reference.size)
-                throw new IOException("Backup size does not match 2483: " + name);
             if (files.put(name, entry) != null)
                 throw new IOException("ZIP contains more than one " + name);
         }
