@@ -166,6 +166,13 @@ public class MainActivity extends Activity {
     }
 
     private void performPavlovRepair(java.util.List<android.net.Uri> selected) {
+        if (!helperReady()) {
+            setAccess(false);
+            show("Installer helper needs updating. Tap Reconnect access, then select the ZIP again.");
+            runOnUiThread(() -> { progress.setVisibility(android.view.View.GONE); progressText.setText("Reconnect access to update the helper."); });
+            finishTransfer();
+            return;
+        }
         try (InputStream bytes = getAssets().open(Pavlov2483.ASSET);
              PavlovBackupSelection backups = new PavlovBackupSelection()) {
             Pavlov2483 reference = new Pavlov2483(bytes);
