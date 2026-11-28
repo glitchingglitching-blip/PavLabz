@@ -29,7 +29,17 @@ public final class Pavlov2483Test {
         Path target = Files.write(dir.resolve(first), original);
         Path absent = dir.resolve(second);
         Path overflow = Files.write(dir.resolve("overflow1.2483.com.vankrupt.pavlov.obb"), original);
+        Path update = Files.createDirectory(dir.resolve("update"));
+        Path unknown = Files.write(update.resolve("existing-file"), original);
         try {
+            try {
+                reference.repair(dir.toFile(), wire(new String[]{first, second}, stock, stock),
+                        new DataOutputStream(new ByteArrayOutputStream()), () -> {});
+                throw new AssertionError("Nonempty update folder accepted");
+            } catch (IOException error) {
+                if (!error.getMessage().contains("update") || !Files.exists(unknown)) throw error;
+            }
+            Files.delete(unknown);
             try {
                 reference.repair(dir.toFile(), wire(new String[]{first}, stock, stock),
                         new DataOutputStream(new ByteArrayOutputStream()), () -> {});
@@ -60,6 +70,7 @@ public final class Pavlov2483Test {
                 throw new AssertionError("Version mismatch partially replaced the game files");
             reference.repair(dir.toFile(), wire(new String[]{first, second}, stock, stock),
                     new DataOutputStream(new ByteArrayOutputStream()), () -> {});
+            if (Files.exists(update)) throw new AssertionError("Empty update folder remains");
             if (!Arrays.equals(Files.readAllBytes(target), stock) || !Arrays.equals(Files.readAllBytes(absent), stock)
                     || !Arrays.equals(Files.readAllBytes(overflow), original))
                 throw new AssertionError("Repair failed to preserve exact layout");
@@ -70,6 +81,8 @@ public final class Pavlov2483Test {
             Files.deleteIfExists(target);
             Files.deleteIfExists(absent);
             Files.deleteIfExists(overflow);
+            Files.deleteIfExists(unknown);
+            Files.deleteIfExists(update);
             Files.delete(dir);
         }
         System.out.println("PASS: 2483 reference, incomplete selection, corrupt backup, version recheck, exact-name restore, and overflow preservation.");

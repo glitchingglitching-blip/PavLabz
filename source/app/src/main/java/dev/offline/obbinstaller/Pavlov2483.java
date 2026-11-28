@@ -148,16 +148,26 @@ final class Pavlov2483 {
         if (listing == null || !Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Cannot read the Pavlov 2483 game folder");
         }
+        File emptyUpdate = null;
         for (File entry : listing) {
             String name = entry.getName();
-            if (entry.isDirectory()) throw new IOException("Subfolder found: " + name + ". Check View Pavlov OBB folder");
             if (!entry.getCanonicalFile().equals(entry.getAbsoluteFile()))
                 throw new IOException("Redirected Pavlov entry: " + name);
+            if (entry.isDirectory()) {
+                String[] children = "update".equals(name) ? entry.list() : null;
+                if (children != null && children.length == 0) {
+                    emptyUpdate = entry;
+                    continue;
+                }
+                throw new IOException("Subfolder contains files or cannot be inspected: " + name
+                        + ". Open View Pavlov OBB folder to inspect it");
+            }
             if (name.toLowerCase(Locale.ROOT).endsWith(".pak") && !files.containsKey(name))
                 throw new IOException("Unexpected Pavlov PAK: " + name);
             if (name.matches("(?:main|patch)\\.[0-9]+\\.com\\.vankrupt\\.pavlov\\.obb"))
                 throw new IOException("Legacy Pavlov OBB found: " + name + ". Restore the 2483 folder before repairing");
         }
+        if (emptyUpdate != null) Files.deleteIfExists(emptyUpdate.toPath());
     }
 
     static boolean matches(File path, Entry entry) throws Exception {
