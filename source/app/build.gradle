@@ -7,8 +7,8 @@ android {
         minSdk 29
         targetSdk 35
         testInstrumentationRunner "dev.offline.obbinstaller.PositioningInstrumentation"
-        versionCode 30
-        versionName '0.29'
+        versionCode 31
+        versionName '0.30'
     }
     buildTypes { debug { debuggable false }; release { minifyEnabled false; debuggable false } }
     androidResources { noCompress += ['obb'] }
